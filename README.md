@@ -71,3 +71,67 @@ GP2: System implementation, integration, testing, and evaluation.
 ## Disclaimer
 
 RADIF is an academic research prototype. It is not clinically validated and is not intended to replace professional medical judgment or independently make diagnostic, treatment, or evacuation decisions.
+
+
+
+## Running the Offline Prototype
+
+### Requirements
+
+- Python 3
+- Google Chrome or Microsoft Edge
+
+### Installation and Execution
+
+1. Download or clone the repository:
+
+   ```bash
+   git clone https://github.com/lsaraalf/RADIF.git
+   ```
+
+2. Navigate to the prototype directory:
+
+   ```bash
+   cd RADIF/RADIF-Offline
+   ```
+
+3. Start the local server:
+
+   ```bash
+   python server.py
+   ```
+
+4. Open the following address in your browser:
+
+   http://127.0.0.1:8765
+
+### Offline Features
+
+The GP1 prototype demonstrates:
+
+- Local AI injury detection using ONNX Runtime.
+- Offline access after initial loading and caching.
+- Local casualty record storage.
+- Queued medical consultation requests.
+- Deferred consultation delivery after reconnection.
+
+The trained ONNX model and runtime files are included in the repository.
+
+### Project Status
+
+This prototype was developed during Graduation Project I
+(GP1) to demonstrate technical feasibility.
+
+Full system implementation, integration, security testing,
+and clinical evaluation remain part of future development.
+
+The prototype is intended for academic demonstration
+and is not approved for clinical use.
+
+## AI Model Training
+
+The GP1 training notebook includes the dataset preparation, YOLOv8n training, validation results, and ONNX model export.
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lsaraalf/RADIF/blob/main/RADIF_Model_Training.ipynb)
+
+Note: A valid Roboflow API key is required to rerun dataset downloading and model training.
