@@ -1,0 +1,246 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RADIF - Doctor Consultations</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 720px;
+    margin: 35px auto;
+    padding: 15px;
+    line-height: 1.6;
+  }
+  h1 { color: #17324D; }
+  label { display: block; margin-top: 14px; }
+  input, textarea, button {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px;
+    margin-top: 5px;
+    font-size: 16px;
+  }
+  button {
+    background: #17324D;
+    color: white;
+    border: none;
+    cursor: pointer;
+    margin-top: 14px;
+  }
+  .item {
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 14px;
+    margin-top: 12px;
+  }
+  .pending { color: #a36500; }
+  .sent { color: #16803c; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>RADIF - Doctor Consultations</h1>
+<p>Offline consultation queue - demonstration only</p>
+
+<form id="consultationForm">
+  <label>Case ID
+    <input id="caseId" required placeholder="RADIF-001">
+  </label>
+
+  <label>Consultation Request
+    <textarea id="message" required rows="4"
+      placeholder="Request physician review..."></textarea>
+  </label>
+
+  <button type="submit">Save Consultation Locally</button>
+</form>
+
+<button id="syncButton">Sync Pending Consultations</button>
+
+<p id="status">Loading database...</p>
+
+<h2>Consultation Requests</h2>
+<div id="requests"></div>
+
+<script>
+let db;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("RADIF_DB", 2);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      if (!database.objectStoreNames.contains("patients")) {
+        database.createObjectStore("patients", {
+          keyPath: "caseId"
+        });
+      }
+
+      if (!database.objectStoreNames.contains("consultations")) {
+        database.createObjectStore("consultations", {
+          keyPath: "id"
+        });
+      }
+    };
+
+    request.onsuccess = () => {
+      db = request.result;
+      resolve();
+    };
+
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function getAll() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("consultations", "readonly");
+    const request = tx.objectStore("consultations").getAll();
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function saveConsultation(item) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("consultations", "readwrite");
+    tx.objectStore("consultations").put(item);
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function showRequests() {
+  const items = await getAll();
+  const container = document.getElementById("requests");
+  container.replaceChildren();
+
+  if (items.length === 0) {
+    container.textContent = "No consultations saved.";
+    return;
+  }
+
+  items.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "item";
+
+    const title = document.createElement("strong");
+    title.textContent = "Case: " + item.caseId;
+
+    const message = document.createElement("p");
+    message.textContent = item.message;
+
+    const status = document.createElement("p");
+    status.className =
+      item.status === "Sent" ? "sent" : "pending";
+    status.textContent = "Status: " + item.status;
+
+    div.append(title, message, status);
+    container.appendChild(div);
+  });
+}
+
+document.getElementById("consultationForm")
+  .addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const item = {
+      id: crypto.randomUUID(),
+      caseId: document.getElementById("caseId").value.trim(),
+      message: document.getElementById("message").value.trim(),
+      status: "Pending",
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await saveConsultation(item);
+      document.getElementById("status").textContent =
+        "SUCCESS! Consultation queued locally.";
+      event.target.reset();
+      await showRequests();
+    } catch (error) {
+      document.getElementById("status").textContent =
+        "Save failed: " + error.message;
+    }
+  });
+
+async function syncPending() {
+  const status = document.getElementById("status");
+  const button = document.getElementById("syncButton");
+  button.disabled = true;
+
+  try {
+    const items = (await getAll())
+      .filter(item => item.status === "Pending");
+
+    if (items.length === 0) {
+      status.textContent = "No pending consultations.";
+      return;
+    }
+
+    for (const item of items) {
+      const response = await fetch("/api/consultations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(item)
+      });
+
+      if (!response.ok) {
+        throw new Error("Server returned " + response.status);
+      }
+
+      const receipt = await response.json();
+
+      if (receipt.id !== item.id) {
+        throw new Error("Server receipt ID mismatch");
+      }
+
+      item.status = "Sent";
+      await saveConsultation(item);
+    }
+
+    status.textContent =
+      "SUCCESS! Pending consultations delivered.";
+  } catch (error) {
+    status.textContent =
+      "Sync unavailable. Requests remain pending. " +
+      error.message;
+  } finally {
+    button.disabled = false;
+    await showRequests();
+  }
+}
+
+document.getElementById("syncButton")
+  .addEventListener("click", syncPending);
+
+async function start() {
+  try {
+    await openDB();
+
+    if ("serviceWorker" in navigator) {
+      await navigator.serviceWorker.register("/sw.js");
+    }
+
+    document.getElementById("status").textContent =
+      "Database ready.";
+    await showRequests();
+  } catch (error) {
+    document.getElementById("status").textContent =
+      "ERROR: " + error.message;
+  }
+}
+
+start();
+</script>
+</body>
+</html>

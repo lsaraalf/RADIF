@@ -1,0 +1,179 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RADIF Injury Detection Test</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      font-size: 20px;
+      padding: 40px;
+      line-height: 1.8;
+    }
+
+    h2 {
+      font-size: 32px;
+    }
+
+    button, input {
+      font-size: 18px;
+      padding: 10px;
+    }
+
+    #result {
+      font-family: Arial, sans-serif;
+      font-size: 24px;
+      font-weight: bold;
+      line-height: 1.8;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>RADIF - Injury Detection Test</h2>
+
+  <p id="status">Loading model...</p>
+
+  <input type="file" id="photo" accept="image/*">
+  <button id="analyze" disabled>Analyze Image</button>
+
+  <pre id="result"></pre>
+
+  <script src="/ort/ort.min.js"></script>
+
+  <script>
+    let session;
+
+    const classes = [
+      "abrasions",
+      "bruises",
+      "cut",
+      "stab"
+    ];
+
+    async function loadModel() {
+      const status = document.getElementById("status");
+
+      try {
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.wasmPaths = "/ort/";
+
+        session = await ort.InferenceSession.create(
+          "/models/best.onnx",
+          { executionProviders: ["wasm"] }
+        );
+
+        status.textContent = "SUCCESS! Model ready.";
+
+        document.getElementById("analyze").disabled = false;
+
+      } catch (error) {
+        status.textContent = "ERROR: " + error.message;
+        console.error(error);
+      }
+    }
+
+    document.getElementById("analyze").onclick = async () => {
+      const file = document.getElementById("photo").files[0];
+      const result = document.getElementById("result");
+
+      if (!file) {
+        result.textContent = "Please select an image.";
+        return;
+      }
+
+      result.textContent = "Analyzing...";
+
+      try {
+        const image = await createImageBitmap(file);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 416;
+        canvas.height = 416;
+
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0, 416, 416);
+
+        const pixels = ctx.getImageData(
+          0, 0, 416, 416
+        ).data;
+
+        const data = new Float32Array(
+          3 * 416 * 416
+        );
+
+        const area = 416 * 416;
+
+        for (let i = 0; i < area; i++) {
+          data[i] = pixels[i * 4] / 255;
+          data[area + i] = pixels[i * 4 + 1] / 255;
+          data[2 * area + i] = pixels[i * 4 + 2] / 255;
+        }
+
+        const tensor = new ort.Tensor(
+          "float32",
+          data,
+          [1, 3, 416, 416]
+        );
+
+        const outputs = await session.run({
+          images: tensor
+        });
+
+        const output = outputs.output0.data;
+
+        let bestScore = 0;
+        let bestClass = -1;
+
+        for (let i = 0; i < 3549; i++) {
+          for (let c = 0; c < 4; c++) {
+            const score = output[(4 + c) * 3549 + i];
+
+            if (score > bestScore) {
+              bestScore = score;
+              bestClass = c;
+            }
+          }
+        }
+
+        if (bestScore >= 0.25) {
+          result.textContent =
+            "Detected: " + classes[bestClass] +
+            "\nConfidence: " +
+            (bestScore * 100).toFixed(1) + "%";
+        } else {
+          result.textContent =
+            "No confident detection found.";
+        }
+
+        image.close();
+
+      } catch (error) {
+        result.textContent =
+          "ERROR: " + error.message;
+
+        console.error(error);
+      }
+    };
+
+    // Register RADIF Service Worker
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js")
+        .then(() => {
+          console.log("RADIF Service Worker registered");
+        })
+        .catch((error) => {
+          console.error("Service Worker error:", error);
+        });
+    }
+
+    loadModel();
+  </script>
+</body>
+</html>
+
+

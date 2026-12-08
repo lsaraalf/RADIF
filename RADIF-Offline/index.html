@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RADIF - Offline Test</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f1e8;
+      text-align: center;
+      padding: 50px 20px;
+    }
+
+    h1 {
+      color: #17324d;
+    }
+
+    .card {
+      background: white;
+      padding: 30px;
+      border-radius: 15px;
+      max-width: 450px;
+      margin: auto;
+    }
+
+    button {
+      background: #17324d;
+      color: white;
+      border: none;
+      padding: 12px 25px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h1>RADIF</h1>
+    <p>AI-Powered Injury Analysis</p>
+    <p>Offline Web Application Test</p>
+
+    <input type="file" id="imageInput" accept="image/*">
+
+    <br><br>
+
+    <button onclick="testImage()">Analyze Image</button>
+
+    <p id="result"></p>
+  </div>
+
+  <script>
+    function testImage() {
+      const image = document.getElementById("imageInput");
+
+      if (image.files.length === 0) {
+        document.getElementById("result").innerText =
+          "Please select an image first.";
+        return;
+      }
+
+      document.getElementById("result").innerText =
+        "Image uploaded successfully! AI model not connected yet.";
+    }
+
+    // Register Service Worker for offline support
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker
+          .register("/sw.js")
+          .then(() => {
+            console.log("RADIF offline ready");
+          })
+          .catch((error) => {
+            console.error("Offline error:", error);
+          });
+      });
+    }
+  </script>
+</body>
+</html>
